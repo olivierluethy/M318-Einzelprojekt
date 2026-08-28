@@ -1,4 +1,5 @@
-﻿using System.IO;
+using System;
+using System.IO;
 using System.Net;
 using Newtonsoft.Json;
 
@@ -6,71 +7,91 @@ namespace SwissTransport
 {
     public class Transport : ITransport
     {
+        private const string ApiBaseUrl = "https://transport.opendata.ch/v1/";
+
+        static Transport()
+        {
+            // transport.opendata.ch erzwingt heute TLS 1.2. Das .NET Framework 4.5.2
+            // waehlt standardmaessig noch TLS 1.0/1.1, wodurch jede Anfrage mit einer
+            // WebException fehlschlaegt. Deshalb TLS 1.2 explizit aktivieren.
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        }
+
         public Stations GetStations(string query)
         {
-            query = System.Uri.EscapeDataString(query);
-            var request = CreateWebRequest("http://transport.opendata.ch/v1/locations?query=" + query);
-            var response = request.GetResponse();
-            var responseStream = response.GetResponseStream();
-
-            if (responseStream != null)
-            {
-                var message = new StreamReader(responseStream).ReadToEnd();
-                var stations = JsonConvert.DeserializeObject<Stations>(message
-                    , new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
-                return stations;
-            }
-
-            return null;
+            var url = ApiBaseUrl + "locations?query=" + Encode(query);
+            return GetResponse<Stations>(url,
+                new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
         }
 
         public StationBoardRoot GetStationBoard(string station, string id)
         {
-            station = System.Uri.EscapeDataString(station);
-            id = System.Uri.EscapeDataString(id);
-            var request = CreateWebRequest("http://transport.opendata.ch/v1/stationboard?station=" + station + "&id=" + id);
-            var response = request.GetResponse();
-            var responseStream = response.GetResponseStream();
+            var url = ApiBaseUrl + "stationboard?station=" + Encode(station) + "&id=" + Encode(id);
+            return GetResponse<StationBoardRoot>(url);
+        }
 
-            if (responseStream != null)
-            {
-                var readToEnd = new StreamReader(responseStream).ReadToEnd();
-                var stationboard =
-                    JsonConvert.DeserializeObject<StationBoardRoot>(readToEnd);
-                return stationboard;
-            }
-
-            return null;
+        public Connections GetConnections(string fromStation, string toStation)
+        {
+            return GetConnections(fromStation, toStation, null, null);
         }
 
         public Connections GetConnections(string fromStation, string toStation, string date, string time)
         {
-            fromStation = System.Uri.EscapeDataString(fromStation);
-            toStation = System.Uri.EscapeDataString(toStation);
-            var request = CreateWebRequest("http://transport.opendata.ch/v1/connections?from=" + fromStation + "&to=" + toStation + "&date=" + date + "&time=" + time);
-            var response = request.GetResponse();
-            var responseStream = response.GetResponseStream();
+            var url = ApiBaseUrl + "connections?from=" + Encode(fromStation) + "&to=" + Encode(toStation);
 
-            if (responseStream != null)
+            if (!string.IsNullOrEmpty(date))
             {
-                var readToEnd = new StreamReader(responseStream).ReadToEnd();
-                var connections =
-                    JsonConvert.DeserializeObject<Connections>(readToEnd);
-                return connections;
+                url += "&date=" + Encode(date);
             }
 
-            return null;
+            if (!string.IsNullOrEmpty(time))
+            {
+                url += "&time=" + Encode(time);
+            }
+
+            return GetResponse<Connections>(url);
+        }
+
+        private static string Encode(string value)
+        {
+            return Uri.EscapeDataString(value ?? string.Empty);
+        }
+
+        private static T GetResponse<T>(string url, JsonSerializerSettings settings = null)
+        {
+            var request = CreateWebRequest(url);
+
+            using (var response = request.GetResponse())
+            using (var responseStream = response.GetResponseStream())
+            {
+                if (responseStream == null)
+                {
+                    return default(T);
+                }
+
+                using (var reader = new StreamReader(responseStream))
+                {
+                    var message = reader.ReadToEnd();
+                    return JsonConvert.DeserializeObject<T>(message, settings);
+                }
+            }
         }
 
         private static WebRequest CreateWebRequest(string url)
         {
-            var request = WebRequest.Create(url);
-            var webProxy = WebRequest.DefaultWebProxy;
+            var request = (HttpWebRequest)WebRequest.Create(url);
+            request.Method = "GET";
+            request.UserAgent = "MyTransportApp";
+            request.Timeout = 15000;
 
-            webProxy.Credentials = CredentialCache.DefaultNetworkCredentials;
-            request.Proxy = webProxy;
-            
+            var webProxy = WebRequest.DefaultWebProxy;
+            if (webProxy != null)
+            {
+                webProxy.Credentials = CredentialCache.DefaultNetworkCredentials;
+                request.Proxy = webProxy;
+            }
+
             return request;
         }
-  }
+    }
 }

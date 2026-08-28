@@ -43,54 +43,58 @@ namespace MyTransportApp
     {
       abfahrtstafel.Rows.Clear();
 
-      ITransport transport = new Transport();
-
       try
       {
+        var stationBoard = _transport.GetStationBoard(Station.Text, string.Empty);
 
-        var stations = (Station.Text);
-
-
-        var stationBoard = _transport.GetStationBoard(stations, " ");
-        //var departures = _transport.GetConnections(stationBoard, "", "", "").ConnectionList;
-
-        foreach (var i in stationBoard.Entries)
+        if (stationBoard?.Entries == null || stationBoard.Entries.Count == 0)
         {
-          abfahrtstafel.Rows.Add(new[]
-          {
-        i.To,
-        i.Number,
-      });
+          MessageBox.Show("Es wurden leider keine Abfahrten von dieser Station gefunden.");
+          return;
+        }
+
+        foreach (var entry in stationBoard.Entries)
+        {
+          var ziel = string.IsNullOrEmpty(entry.To) ? entry.Name : entry.To;
+          var abfahrt = entry.Stop != null ? entry.Stop.Departure.ToString("HH:mm") : "";
+
+          abfahrtstafel.Rows.Add(new[] { ziel, abfahrt });
         }
       }
-      catch
+      catch (Exception ex)
       {
-        MessageBox.Show("Es wurden leider keine Verbindungen von dieser Station aus gefunden");
+        MessageBox.Show("Es wurden leider keine Abfahrten gefunden: " + ex.Message);
       }
     }
 
     private void Station_TextChanged(object sender, EventArgs e)
     {
-      ITransport transport = new Transport();
-      Station.Items.Clear();
+      var query = Station.Text;
 
-      var VonA = (Station.Text);
-
-      var stations = _transport.GetStations(VonA);
+      // Erst ab zwei Zeichen suchen (siehe Verbindungssuche).
+      if (query.Length < 2)
+      {
+        return;
+      }
 
       try
       {
-        foreach (var station in stations.StationList)
+        var stations = _transport.GetStations(query);
+
+        Station.Items.Clear();
+        if (stations?.StationList != null)
         {
-          Station.Items.Add(station.Name);
+          foreach (var station in stations.StationList)
+          {
+            Station.Items.Add(station.Name);
+          }
         }
       }
       catch
       {
-        MessageBox.Show("Bitte nicht zu schnell Tippen");
+        // Netzwerk-/Zwischenfehler ignorieren.
       }
 
-      Station.Focus();
       Station.SelectionStart = Station.Text.Length;
     }
 
@@ -104,7 +108,7 @@ namespace MyTransportApp
       }
       catch
       {
-        MessageBox.Show("Connection to the database not possible");
+        MessageBox.Show("Keine Verbindung zur SBB-API möglich. Bitte Internetverbindung prüfen.");
         this.Close();
       }
     }

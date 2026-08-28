@@ -50,11 +50,22 @@ namespace MyTransportApp
 
       try
       {
-        var connections = _transport.GetConnections(VonA, VonB, date, time).ConnectionList;
+        var connections = _transport.GetConnections(VonA, VonB, date, time)?.ConnectionList;
 
-        foreach(var connection in connections)
+        if (connections == null || connections.Count == 0)
         {
-          VorschlaegeChangesGrid.Rows.Add(new[] { VonA.ToString(), VonB.ToString(), Convert.ToDateTime(connection.From.Departure).ToString("HH:mm"), connection.To.Platform, });
+          MessageBox.Show("Es wurden keine Verbindungen gefunden.");
+          return;
+        }
+
+        foreach (var connection in connections)
+        {
+          DateTimeOffset departure;
+          var abfahrt = DateTimeOffset.TryParse(connection.From?.Departure, out departure)
+            ? departure.ToString("HH:mm")
+            : "";
+
+          VorschlaegeChangesGrid.Rows.Add(new[] { VonA, VonB, abfahrt, connection.From?.Platform });
         }
       }
       catch (Exception ex)
@@ -65,55 +76,44 @@ namespace MyTransportApp
 
     private void tbx_A_TextChanged(object sender, EventArgs e)
     {
-      ITransport transport = new Transport();
-      tbx_A.Items.Clear();
-
-      var VonA = (tbx_A.Text);
-
-      var stations= _transport.GetStations(VonA);
-
-      try
-      {
-        foreach (var station in stations.StationList)
-        {
-          tbx_A.Items.Add(station.Name);
-        }
-      }
-      catch
-      {
-        MessageBox.Show("Bitte nicht zu schnell Tippen");
-      }
-
-
-      tbx_A.Focus();
-      tbx_A.SelectionStart = tbx_A.Text.Length;
+      UpdateStationSuggestions(tbx_A);
     }
 
     private void tbx_B_TextChanged(object sender, EventArgs e)
     {
-      ITransport transport = new Transport();
-      tbx_B.Items.Clear();
+      UpdateStationSuggestions(tbx_B);
+    }
 
-      var VonA = (tbx_B.Text);
+    private void UpdateStationSuggestions(ComboBox box)
+    {
+      var query = box.Text;
 
-      var stations = _transport.GetStations(VonA);
+      // Erst ab zwei Zeichen suchen: entlastet die API und vermeidet
+      // eine blockierte Oberflaeche bei jedem einzelnen Tastendruck.
+      if (query.Length < 2)
+      {
+        return;
+      }
 
       try
       {
+        var stations = _transport.GetStations(query);
 
-        foreach (var station in stations.StationList)
+        box.Items.Clear();
+        if (stations?.StationList != null)
         {
-          tbx_B.Items.Add(station.Name);
+          foreach (var station in stations.StationList)
+          {
+            box.Items.Add(station.Name);
+          }
         }
-
       }
       catch
       {
-        MessageBox.Show("Bitte nicht zu schnell Tippen");
+        // Netzwerk-/Zwischenfehler ignorieren: bestehende Vorschlaege bleiben erhalten.
       }
 
-      tbx_B.Focus();
-      tbx_B.SelectionStart = tbx_B.Text.Length;
+      box.SelectionStart = box.Text.Length;
     }
 
     private void Form1_Load(object sender, EventArgs e)
@@ -126,7 +126,7 @@ namespace MyTransportApp
       }
       catch
       {
-        MessageBox.Show("Connection to the database not possible");
+        MessageBox.Show("Keine Verbindung zur SBB-API möglich. Bitte Internetverbindung prüfen.");
         this.Close();
       }
     }

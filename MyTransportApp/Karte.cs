@@ -46,32 +46,30 @@ namespace MyTransportApp
     {
       Coordinates.Items.Clear();
 
-      ITransport transport = new Transport();
-
       try
       {
+        var stationList = _transport.GetStations(Name_von_Station.Text)?.StationList;
+        var first = stationList != null && stationList.Count > 0 ? stationList[0] : null;
 
-        var Search = (Name_von_Station.Text);
-        var SearchStation = _transport.GetStations(Search).StationList;
-        var ForXCoordinate = ("X: " + SearchStation.First().Coordinate.XCoordinate);
-        var ForYCoordinate = ("Y: " + SearchStation.First().Coordinate.YCoordinate);
+        if (first?.Coordinate == null)
+        {
+          MessageBox.Show("Es wurden leider keine Koordinaten zu dieser Station gefunden.");
+          return;
+        }
 
-        Coordinates.Items.Add(ForXCoordinate + "    " + ForYCoordinate);
+        Coordinates.Items.Add("X: " + first.Coordinate.XCoordinate + "    Y: " + first.Coordinate.YCoordinate);
 
-        StationBoardRoot stationBoardRoot = new StationBoardRoot();
-        stationBoardRoot = _transport.GetStationBoard(Name_von_Station.Text, "");
+        var stationBoardRoot = _transport.GetStationBoard(Name_von_Station.Text, string.Empty);
         ShowMap(stationBoardRoot);
       }
       catch
       {
-        MessageBox.Show("Es wurden leider keine Koordinaten zu dieser Station gefunden");
+        MessageBox.Show("Es wurden leider keine Koordinaten zu dieser Station gefunden.");
       }
     }
 
     private void gMapControl1_Load(object sender, EventArgs e)
     {
-      ITransport transport = new Transport();
-
       gMapControl1.DragButton = MouseButtons.Left;
       gMapControl1.CanDragMap = true;
       gMapControl1.MapProvider = GMapProviders.GoogleMap;
@@ -83,6 +81,11 @@ namespace MyTransportApp
 
     private void ShowMap(StationBoardRoot stationBoardRoot)
     {
+      if (stationBoardRoot?.Station?.Coordinate == null)
+      {
+        return;
+      }
+
       double lat = stationBoardRoot.Station.Coordinate.XCoordinate;
       double lng = stationBoardRoot.Station.Coordinate.YCoordinate;
       gMapControl1.Position = new PointLatLng(lat, lng);
@@ -100,7 +103,7 @@ namespace MyTransportApp
       }
       catch
       {
-        MessageBox.Show("Connection to the database not possible");
+        MessageBox.Show("Keine Verbindung zur SBB-API möglich. Bitte Internetverbindung prüfen.");
         this.Close();
       }
 
@@ -109,26 +112,32 @@ namespace MyTransportApp
 
     private void Name_von_Station_TextChanged(object sender, EventArgs e)
     {
-      ITransport transport = new Transport();
-      Name_von_Station.Items.Clear();
+      var query = Name_von_Station.Text;
 
-      var VonA = (Name_von_Station.Text);
-
-      var stations = _transport.GetStations(VonA);
+      // Erst ab zwei Zeichen suchen (siehe Verbindungssuche).
+      if (query.Length < 2)
+      {
+        return;
+      }
 
       try
       {
-        foreach (var station in stations.StationList)
+        var stations = _transport.GetStations(query);
+
+        Name_von_Station.Items.Clear();
+        if (stations?.StationList != null)
         {
-        Name_von_Station.Items.Add(station.Name);
+          foreach (var station in stations.StationList)
+          {
+            Name_von_Station.Items.Add(station.Name);
+          }
         }
       }
       catch
       {
-        MessageBox.Show("Bitte nicht zu schnell Tippen");
+        // Netzwerk-/Zwischenfehler ignorieren.
       }
 
-      Name_von_Station.Focus();
       Name_von_Station.SelectionStart = Name_von_Station.Text.Length;
     }
   }

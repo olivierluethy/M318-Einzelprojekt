@@ -170,7 +170,7 @@
       // 
       // Column2
       // 
-      this.Column2.HeaderText = "Plattform";
+      this.Column2.HeaderText = "Abfahrt";
       this.Column2.Name = "Column2";
       this.Column2.ReadOnly = true;
       this.Column2.Width = 280;

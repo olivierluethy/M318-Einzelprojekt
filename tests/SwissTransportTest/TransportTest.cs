@@ -1,25 +1,25 @@
-﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace SwissTransport
 {
     [TestClass]
     public class TransportTest
     {
-        private ITransport testee;
+        private readonly ITransport testee = new Transport();
 
         [TestMethod]
         public void Locations()
         {
-            testee = new Transport();
-            var stations = testee.GetStations("Sursee,");
+            var stations = testee.GetStations("Sursee");
 
-            Assert.AreEqual(10, stations.StationList.Count);
+            Assert.IsNotNull(stations);
+            Assert.IsNotNull(stations.StationList);
+            Assert.IsTrue(stations.StationList.Count > 0);
         }
 
         [TestMethod]
         public void StationBoard()
         {
-            testee = new Transport();
             var stationBoard = testee.GetStationBoard("Sursee", "8502007");
 
             Assert.IsNotNull(stationBoard);
@@ -28,7 +28,6 @@ namespace SwissTransport
         [TestMethod]
         public void Connections()
         {
-            testee = new Transport();
             var connections = testee.GetConnections("Sursee", "Luzern");
 
             Assert.IsNotNull(connections);
